@@ -1,0 +1,19 @@
+services:
+  gp-tool:
+    build: .
+    image: gp-summary-tool:1.0.0
+    container_name: gp-summary-tool
+    ports:
+      - "8080:8080"
+    environment:
+      # 单次上传上限（MB）
+      MAX_FILE_MB: "80"
+      # 保留最近多少个任务的结果
+      KEEP_JOBS: "50"
+      TZ: Asia/Shanghai
+    volumes:
+      # 运行数据（上传文件、生成结果）落在宿主机，容器重建不丢
+      - ./data:/app/data
+      # 如需换成公司正式的空白模板，把文件放到 ./templates/template.xlsx 即可
+      - ./templates:/app/templates:ro
+    restart: unless-stopped

@@ -1,0 +1,7 @@
+node_modules/
+.npm-cache/
+data/
+*.log
+.DS_Store
+python/__pycache__/
+build/

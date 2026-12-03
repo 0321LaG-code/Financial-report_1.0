@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>订单毛利汇总表 · 自动录入</title>
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="logo">毛</span>
+      <div>
+        <h1>订单毛利汇总表 · 自动录入</h1>
+        <p class="sub">把「业务下单合同 + 核价单 + PMC 维护数据」拖进来，自动生成/追加汇总表</p>
+      </div>
+    </div>
+    <div class="meta">
+      <span id="version" class="pill">v1.0.0</span>
+      <span class="pill ghost">本地运行 · 数据不出内网</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 1. 上传 -->
+  <section class="card" id="uploadCard">
+    <div class="card-head">
+      <h2>1 · 放入文件</h2>
+      <span class="hint">按内容自动识别类型，文件名随意；支持一次拖入 3~4 个 .xlsx</span>
+    </div>
+
+    <div id="drop" class="dropzone">
+      <div class="dz-icon">＋</div>
+      <div class="dz-main">把文件夹或文件拖到这里，或
+        <button type="button" id="pick" class="link">选择文件</button>
+        <span class="dim">/</span>
+        <button type="button" id="pickDir" class="link">选择文件夹</button>
+      </div>
+      <div class="dz-sub">支持直接拖整个月文件夹（会自动递归读取子文件夹）：
+        业务下单合同（可多份）· 给财务的核价单（可多份）· PMC维护数据 ·（可选）上期汇总表</div>
+      <input type="file" id="fileInput" multiple accept=".xlsx,.xlsm" hidden />
+      <input type="file" id="dirInput" webkitdirectory directory multiple hidden />
+    </div>
+
+    <ul id="fileList" class="filelist"></ul>
+
+    <div class="options">
+      <label class="check">
+        <input type="checkbox" id="dropOther" />
+        <span>输出只保留本次写入的年度页</span>
+        <em>生成模式下默认建议勾选；追加模式下无效</em>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="preview" />
+        <span>只预演不生成</span>
+        <em>先看会新增/补齐/跳过多少行，确认后再正式跑一次（建议每月先预演）</em>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button id="run" class="primary" disabled>开始生成</button>
+      <button id="reset" class="ghost" hidden>重新开始</button>
+      <span id="tip" class="tip"></span>
+    </div>
+  </section>
+
+  <!-- 2. 进度 -->
+  <section class="card" id="progressCard" hidden>
+    <div class="card-head"><h2>2 · 处理中</h2></div>
+    <ol class="steps" id="steps">
+      <li data-stage="detect">识别文件类型</li>
+      <li data-stage="parse">解析合同 / 核价单 / PMC</li>
+      <li data-stage="match">匹配与校验</li>
+      <li data-stage="write">写入并保留公式</li>
+    </ol>
+    <div class="bar"><i id="barFill"></i></div>
+    <div id="progressText" class="progress-text"></div>
+  </section>
+
+  <!-- 3. 结果 -->
+  <section class="card" id="resultCard" hidden>
+    <div class="card-head">
+      <h2>3 · 结果</h2>
+      <div class="actions-inline">
+        <a id="download" class="primary" href="#" download>下载汇总表</a>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="detected" id="detected"></div>
+
+    <div id="errorBox" class="errorbox" hidden></div>
+
+    <div class="table-head">
+      <h3>录入明细</h3>
+      <label class="check small">
+        <input type="checkbox" id="onlyIssues" />
+        <span>只看需要复核的行</span>
+      </label>
+    </div>
+    <div class="tablewrap">
+      <table id="reportTable">
+        <thead>
+          <tr>
+            <th>行</th><th>动作</th><th>订单号</th><th>品名</th><th>生产订单名称（PMC）</th>
+            <th class="num">数量</th><th class="num">单价</th><th class="num">单位材料</th>
+            <th class="num">装配费</th><th>状态</th><th>说明</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <details class="notes">
+      <summary>本次使用的匹配信息</summary>
+      <div id="matchInfo"></div>
+    </details>
+  </section>
+
+  <!-- 4. 规则 -->
+  <section class="card muted">
+    <div class="card-head"><h2>规则速览</h2></div>
+    <div class="rules">
+      <div>
+        <h4>列对应</h4>
+        <p>A 接单时间 / B 订单号 / C 业务员（取“跟单”或“业务”）/ D 客户全称 / E 客户代码 / H 品名 / I 数量 / J 单价 / W 类别 / X 备注 ← 来自合同；
+          G 生产订单名称 ← PMC 描述；Q 单位材料 / V BOM装配费 ← 核价单。<br>
+          <b>F 大类</b>：看 D 客户简称——含中文=内销、纯英文=外销；「牛油果」例外判外销。</p>
+      </div>
+      <div>
+        <h4>PMC 匹配</h4>
+        <p>① 订单号取“第一段 4 位以上数字”归一化（YT26366 ↔ 26366-W49）；
+          ② 同订单多行时先按品名消歧（YT-LEDH58-150W → H58-150W，与描述开头比对）；
+          ③ 货号与描述系列对不上时（FL-SUB-150 ↔ ZG-150W），改用功率在同订单内消歧；
+          ④ 多命中/零命中不静默，标黄 + 写批注，等人工复核。</p>
+      </div>
+      <div>
+        <h4>核价单两种格式</h4>
+        <p>老格式：有「汇总」页和「成品型号」列，按型号匹配；
+          新格式：一页一张成本表、没有型号列，按页名/标题里的功率匹配，
+          取「物料合计行」与「装配费行」的<b>合计总价</b>。</p>
+      </div>
+      <div>
+        <h4>公式与留痕</h4>
+        <p>只写入 A–X 的输入格，K/S/U/R 等公式沿用模板，财务改数后毛利会自动重算。
+          标黄单元格 = 待复核，批注里写了原因。</p>
+      </div>
+      <div>
+        <h4>已知待办（下一版）</h4>
+        <p>客户代码→大类对照表、客户简称对照表、业务员中英文名对照、高吊灯/工矿灯官方名称统一。
+          详见仓库里的 <code>说明书.MD</code>。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>PMC 维护数据是共享文档，<b>每次使用前请先人工导出/另存最新版</b>。</span>
+  </div>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

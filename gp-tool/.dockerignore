@@ -1,0 +1,9 @@
+node_modules
+data
+.npm-cache
+*.log
+.git
+.gitignore
+test
+*.md
+.DS_Store

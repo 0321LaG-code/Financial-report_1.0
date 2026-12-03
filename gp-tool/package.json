@@ -1,0 +1,20 @@
+{
+  "name": "gp-summary-tool",
+  "version": "1.2.2",
+  "private": true,
+  "description": "订单毛利汇总表自动化录入工具（本地/内网部署）",
+  "type": "commonjs",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "selftest": "node test/selftest.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.5.0"
+  }
+}
